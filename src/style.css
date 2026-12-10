@@ -453,3 +453,28 @@ button.person:hover .board { transform: translateY(-2px); }
 .letter-tile small { font-family: var(--en); font-size: 11px; color: var(--ink2); }
 .letter-tile:active { transform: scale(.94); }
 .opt-cards .ko { font-size: 13px; color: var(--ink2); }
+
+/* stage 1 · blocks with 받침 (final consonant) */
+.block .bc { grid-area: c; } .block .bv { grid-area: v; } .block .bf { grid-area: f; }
+.block.v { grid-template-areas: "c v"; }
+.block.h { grid-template-areas: "c" "v"; }
+.block.cvc.v { grid-template-areas: "c v" "f f"; grid-template-rows: 1fr 1fr; }
+.block.cvc.h { grid-template-areas: "c" "v" "f"; grid-template-rows: 1fr .8fr 1fr; }
+.block.cvc { padding: 4px; gap: 2px; }
+.block.cvc span { font-size: 20px; line-height: 1; min-height: 0; overflow: hidden; border-radius: 6px; }
+.block.cvc.v span.bv { font-size: 22px; }
+.block .bf.filled { color: #0B6F6B; background: var(--s3-soft); }
+.person.final .board { border-color: var(--s3); }
+.person.final.sel .board { background: var(--s3); color: #fff; }
+.crowd-label.fin { color: #0B6F6B; }
+.sc-eq b.f { color: #0B6F6B; }
+.opt-cards.three { grid-template-columns: repeat(3, 1fr); }
+/* three rows of people → make everyone a little smaller so it fits a phone */
+.stage-body.cvc .person .fig { width: 52px; margin-top: -8px; }
+.stage-body.cvc .person .board.ko { font-size: 26px; padding: 2px 4px 0; }
+.stage-body.cvc .crowd-label { margin: 0; }
+.stage-body.cvc .zone { padding: 8px 10px 6px; margin: 2px 0; }
+.stage-body.cvc .block, .stage-body.cvc .zone-result { width: 80px; height: 80px; }
+.stage-body.cvc .zone-result { font-size: 48px; }
+.stage-body.cvc .prompt-card { padding: 8px 14px 10px; }
+.stage-body.cvc .prompt-big { font-size: 36px; }

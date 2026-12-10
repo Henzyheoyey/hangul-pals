@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS = {
   listenOnly: false,  // stage 1: hide romanization, sound only
   showRom: false,     // stage 2: show romanization under choices
   letterLevel: 1,     // stage 1: 1 = basic letters, 2 = + more letters
+  blocks: 'mix',      // stage 1: 'cv' = 가 (2 letters), 'cvc' = 각 (with 받침), 'mix' = half and half
   topics: [],         // stage 2·3: empty = all
   wrongOnly: false,
   voiceMode: 'mic',

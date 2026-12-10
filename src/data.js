@@ -27,21 +27,45 @@ export const SIMILAR = {
   'ㅣ': ['ㅡ'], 'ㅑ': ['ㅏ', 'ㅕ'], 'ㅕ': ['ㅓ', 'ㅑ'], 'ㅛ': ['ㅗ', 'ㅠ'], 'ㅠ': ['ㅜ', 'ㅛ'],
 };
 
+// final consonants (받침) — the 6 clearest ending sounds; [jamo, final index in Unicode, romanization]
+export const FINALS = [
+  ['ㄱ', 1, 'k'], ['ㄴ', 4, 'n'], ['ㄹ', 8, 'l'], ['ㅁ', 16, 'm'], ['ㅂ', 17, 'p'], ['ㅇ', 21, 'ng'],
+].map(([j, fidx, rom]) => ({ j, fidx, rom }));
+
+// ending sounds learners mix up (n/ng, m/p, k/ng, l/n)
+export const FINAL_SIMILAR = {
+  'ㄴ': ['ㅇ', 'ㅁ'], 'ㅇ': ['ㄴ', 'ㄱ'], 'ㅁ': ['ㅂ', 'ㄴ'], 'ㅂ': ['ㅁ'], 'ㄱ': ['ㅇ'], 'ㄹ': ['ㄴ'],
+};
+
 // syllables that are real words on their own
 const SYLLABLE_WORDS = {
   '나': 'I, me', '너': 'you', '저': 'I (polite)', '오': 'five', '이': 'two · tooth', '사': 'four', '구': 'nine',
   '무': 'radish', '비': 'rain', '소': 'cow', '차': 'tea · car', '코': 'nose', '파': 'green onion', '자': 'ruler',
   '다': 'all', '주': 'week', '키': 'height · key', '수': 'number', '도': 'also, too', '아': 'ah!', '배': 'pear',
+  // with a final consonant
+  '곰': 'bear', '공': 'ball', '물': 'water', '밥': 'rice, meal', '집': 'house', '문': 'door', '손': 'hand',
+  '발': 'foot', '달': 'moon', '말': 'horse · words', '입': 'mouth', '눈': 'eye · snow', '산': 'mountain',
+  '강': 'river', '돈': 'money', '방': 'room', '밤': 'night', '몸': 'body', '봄': 'spring', '국': 'soup',
+  '금': 'gold', '길': 'road', '김': 'seaweed', '감': 'persimmon', '일': 'one · work', '삼': 'three',
+  '십': 'ten', '만': 'ten thousand', '양': 'sheep', '잠': 'sleep', '섬': 'island', '줄': 'line', '안': 'inside',
+  '반': 'half · class', '선': 'line', '성': 'castle', '술': 'alcohol', '남': 'south',
+  '별': 'star', '병': 'bottle', '콩': 'bean', '칠': 'seven', '팔': 'eight · arm', '탑': 'tower',
+  '형': 'big brother', '영': 'zero', '육': 'six', '약': 'medicine', '창': 'window', '침': 'spit', '컵': 'cup',
 };
 
-export const compose = (c, v) => String.fromCharCode(0xAC00 + (c.idx * 21 + v.idx) * 28);
+export const compose = (c, v, f = null) => String.fromCharCode(0xAC00 + (c.idx * 21 + v.idx) * 28 + (f ? f.fidx : 0));
+// ㄹ sounds like "r" at the start but "l" at the bottom
+export const romOf = (c, v, f = null) => c.rom + v.rom + (f ? f.rom : '');
 
-export function syllables(level = 2) {
+// kind: 'cv' = consonant + vowel (가), 'cvc' = with a final consonant (각)
+export function syllables(level = 2, kind = 'cv') {
   const out = [];
   for (const c of CONSONANTS) for (const v of VOWELS) {
     if (c.level > level || v.level > level) continue;
-    const ch = compose(c, v);
-    out.push({ id: 's-' + ch, ch, c, v, rom: c.rom + v.rom, word: SYLLABLE_WORDS[ch] || null, level: Math.max(c.level, v.level) });
+    for (const f of kind === 'cvc' ? FINALS : [null]) {
+      const ch = compose(c, v, f);
+      out.push({ id: 's-' + ch, ch, c, v, f, rom: romOf(c, v, f), word: SYLLABLE_WORDS[ch] || null, level: Math.max(c.level, v.level) });
+    }
   }
   return out;
 }
