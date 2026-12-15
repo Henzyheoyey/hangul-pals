@@ -87,6 +87,11 @@ function intro(ctx) {
       h('h2', {}, 'Say it in Korean'),
       h('p', { class: 'intro-why' }, '🎯 ', ctx.why),
       h('p', {}, 'You’ll see a picture and an English sentence.', h('br'), 'Say it in Korean — e.g. ', h('b', {}, 'This is an apple'), ' → ', h('b', { class: 'ko' }, '이것은 사과예요')),
+      h('div', { class: 'grammar-box rules' },
+        h('div', { class: 'gb-title' }, '✏️ Grammar check (🎤 mic) — a wrong ending gets ½ point'),
+        [['이에요 / 예요', '곰이에요 · 사과예요'], ['이 / 가', '곰이 있어요 · 사과가 있어요'], ['은 / 는', '우산은 · 버스는']]
+          .map(([k, v]) => h('div', { class: 'gb-row' }, h('b', { class: 'ko' }, k), ' ', h('span', { class: 'ko' }, v))),
+        h('div', { class: 'gb-note' }, 'Word ends in a consonant (받침) → 이에요 · 이 · 은. Ends in a vowel → 예요 · 가 · 는.')),
       h('div', { class: 'opt-cards' }, modeBtns),
       limitRow,
       h('p', { class: 'fine' }, 'Your browser will ask to use the microphone the first time. Tap “Allow”.'),
