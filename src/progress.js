@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS = {
   letterLevel: 1,     // stage 1: 1 = basic letters, 2 = + more letters
   blocks: 'mix',      // stage 1: 'cv' = 가 (2 letters), 'cvc' = 각 (with 받침), 'mix' = half and half
   topics: [],         // stage 2·3: empty = all
+  wordLetters: 'learned', // stage 2·3: 'learned' = only words readable with Stage 1 letters, 'all' = every word
   wrongOnly: false,
   voiceMode: 'mic',
   voiceLimit: 5,

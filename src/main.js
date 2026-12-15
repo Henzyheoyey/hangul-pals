@@ -14,7 +14,7 @@ const ROUND_SIZE = 10;
 
 const STAGES = [
   { n: 1, icon: '🧱', title: 'Build Blocks', ko: '자음 + 모음 + 받침', why: 'See how consonants, vowels and final consonants snap into one block — then read any syllable', mod: stage1 },
-  { n: 2, icon: '🖼️', title: 'Picture Pick', ko: '그림 보고 단어', why: 'Connect Korean words straight to pictures, without translating in your head', mod: stage2 },
+  { n: 2, icon: '🖼️', title: 'Picture Pick', ko: '그림 보고 단어', why: 'Read real words with the blocks you just built — and link them straight to pictures', mod: stage2 },
   { n: 3, icon: '🗣️', title: 'Say It', ko: '문장 말하기', why: 'Get simple sentences into your mouth so they come out on their own', mod: stage3 },
 ];
 
@@ -27,12 +27,18 @@ function blockPool(s = P.settings(), level = s.letterLevel) {
 }
 const ALL_SYLLABLES = [...syllables(2, 'cv'), ...syllables(2, 'cvc')];
 
+// stage 2·3 words: by default only words you can read with the letters from Stage 1
+function wordPool(s = P.settings(), level = s.letterLevel, mode = s.wordLetters) {
+  return mode === 'all' ? words : words.filter((w) => w.level <= level);
+}
+
 function stagePool(n) {
   const s = P.settings();
   let pool;
   if (n === 1) pool = blockPool(s);
   else {
-    pool = s.topics.length ? words.filter((w) => s.topics.includes(w.topic)) : words;
+    pool = wordPool(s);
+    if (s.topics.length) pool = pool.filter((w) => s.topics.includes(w.topic));
     // stage 2: same Korean word twice (눈 eye / 눈 snow) would be ambiguous → keep only the first
     if (n === 2) pool = pool.filter((w, i, arr) => arr.findIndex((x) => x.ko === w.ko) === i);
   }
@@ -44,7 +50,8 @@ function rangeLabel() {
   const s = P.settings();
   const letters = `${s.letterLevel === 1 ? 'Basic letters' : 'All letters'}${{ cv: ' (가)', cvc: ' + 받침 only', mix: ' + 받침' }[s.blocks] || ''}`;
   const topics = s.topics.length ? (s.topics.length <= 2 ? s.topics.map((t) => TOPICS.find((x) => x[0] === t)[1]).join(', ') : `${s.topics.length} topics`) : 'All topics';
-  return `${letters} · ${topics}${s.wrongOnly ? ' · mistakes only' : ''}`;
+  const wordsLabel = s.wordLetters === 'all' ? 'all words' : 'words I can read';
+  return `${letters} · ${topics}, ${wordsLabel}${s.wrongOnly ? ' · mistakes only' : ''}`;
 }
 
 // ---------- home ----------
@@ -59,7 +66,7 @@ function renderHome() {
     h('span', { class: 'hero-syl ko' }, '나'),
   );
   const cards = STAGES.map((st) => {
-    const ids = (st.n === 1 ? blockPool(s) : words).map((x) => x.id);
+    const ids = (st.n === 1 ? blockPool(s) : wordPool(s)).map((x) => x.id);
     const sum = P.stageSummary(ids, st.n);
     const pct = ids.length ? Math.round((sum.ok / ids.length) * 100) : 0;
     return h('button', { class: `stage-card s${st.n}`, type: 'button', onclick: () => startStage(st) },
@@ -74,7 +81,7 @@ function renderHome() {
       h('div', { class: 'sc-go' }, '›'),
     );
   });
-  const wrongCount = [...ALL_SYLLABLES, ...words].filter((x) => P.isWrong(x.id)).length;
+  const wrongCount = mistakes().reduce((n, g) => n + g.items.length, 0);
 
   app.replaceChildren(h('div', { class: 'screen home' },
     h('header', { class: 'home-head' },
@@ -90,13 +97,9 @@ function renderHome() {
     h('div', { class: 'home-tools' },
       h('button', { class: 'tool-btn', type: 'button', onclick: renderBook }, '📖 Word book'),
       h('button', {
-        class: `tool-btn${s.wrongOnly ? ' on' : ''}`, type: 'button', disabled: !wrongCount && !s.wrongOnly,
-        onclick: () => {
-          P.setSetting('wrongOnly', !s.wrongOnly);
-          toast(!s.wrongOnly ? 'Only your mistakes will come up' : 'Back to the full range');
-          renderHome();
-        },
-      }, s.wrongOnly ? '✓ Mistakes only' : `🔁 Mistakes ${wrongCount}`),
+        class: `tool-btn${s.wrongOnly ? ' on' : ''}`, type: 'button',
+        onclick: openRange,
+      }, `📝 Mistakes ${wrongCount}`),
       h('button', { class: 'tool-btn', type: 'button', onclick: openSettings }, '⚙️ Settings'),
     ),
   ));
@@ -160,7 +163,7 @@ function startStage(st, roundOverride) {
   window.scrollTo(0, 0);
 
   const ctx = {
-    all: words, round, body, why: st.why,
+    all: wordPool().length >= 8 ? wordPool() : words, round, body, why: st.why,
     alive: () => alive,
     onCleanup: (f) => cleanups.push(f),
     setProgress(i) {
@@ -228,10 +231,38 @@ function renderResult(st, res, round) {
 }
 
 // ---------- range ----------
+// what you got wrong last time, per stage, newest first
+function mistakes() {
+  return STAGES.map((st) => {
+    const items = (st.n === 1 ? ALL_SYLLABLES : words).filter((x) => P.isWrong(x.id, st.n));
+    items.sort((a, b) => (P.itemStage(b.id, st.n).at || 0) - (P.itemStage(a.id, st.n).at || 0));
+    return { st, items };
+  });
+}
+
+function mistakesSection(onPractice, wrongBtn) {
+  const groups = mistakes().filter((g) => g.items.length);
+  const total = groups.reduce((n, g) => n + g.items.length, 0);
+  return h('section', { class: 'mistakes' },
+    h('div', { class: 'mk-head' }, h('h3', {}, `📝 My mistakes (${total})`), total > 0 && wrongBtn),
+    total
+      ? groups.map(({ st, items }) => h('div', { class: 'mk-group' },
+        h('div', { class: 'mk-title' }, `${st.icon} Stage ${st.n} · ${st.title}`,
+          h('button', { class: 'mk-go', type: 'button', onclick: () => onPractice(st, items) }, `Practice ${items.length} →`)),
+        h('div', { class: 'mk-chips' }, items.map((x) => h('button', {
+          class: 'mk-chip', type: 'button', title: st.n === 1 ? x.rom : x.en,
+          onclick: () => speak(st.n === 1 ? x.ch : x.ko, { force: true }),
+        }, st.n === 1 ? [h('b', { class: 'ko' }, x.ch), h('small', {}, x.rom)] : [x.emoji, ' ', h('b', { class: 'ko' }, x.ko)]))),
+      ))
+      : h('p', { class: 'fine' }, 'No mistakes yet — the ones you miss will show up here.'),
+  );
+}
+
 function openRange() {
   const s = P.settings();
   let level = s.letterLevel;
   let blocks = s.blocks;
+  let wordLetters = s.wordLetters;
   const topics = new Set(s.topics);
   let wrongOnly = s.wrongOnly;
 
@@ -246,33 +277,52 @@ function openRange() {
     ['cvc', '+ 받침', '각 물 공'],
   ].map(([key, title, sub]) => h('button', { class: 'opt-card', type: 'button', onclick: () => { blocks = key; sync(); } },
     h('b', {}, title), h('span', { class: 'ko' }, sub)));
+  const wordBtns = ['learned', 'all'].map((key) => {
+    const sub = h('span', {});
+    return Object.assign(h('button', { class: 'opt-card', type: 'button', onclick: () => { wordLetters = key; sync(); } },
+      h('b', {}, key === 'learned' ? '🔤 Letters I learned' : '✨ All words'), sub), { sub });
+  });
   const allChip = h('button', { class: 'chip', type: 'button', onclick: () => { topics.clear(); sync(); } }, 'All topics');
   const topicChips = TOPICS.map(([key, label]) => h('button', {
     class: 'chip', type: 'button', onclick: () => { if (topics.has(key)) topics.delete(key); else topics.add(key); sync(); },
   }, label));
-  const wrongBtn = h('button', { class: 'chip wrong', type: 'button', onclick: () => { wrongOnly = !wrongOnly; sync(); } }, '🔁 Mistakes only');
+  const wrongBtn = h('button', { class: 'chip wrong', type: 'button', onclick: () => { wrongOnly = !wrongOnly; sync(); } }, '🔁 Only mistakes in rounds');
   const sync = () => {
     levelBtns.forEach((b, i) => b.classList.toggle('on', i + 1 === level));
     blockBtns.forEach((b, i) => b.classList.toggle('on', ['cv', 'mix', 'cvc'][i] === blocks));
+    wordBtns.forEach((b, i) => {
+      const key = ['learned', 'all'][i];
+      b.classList.toggle('on', key === wordLetters);
+      const n = wordPool(s, level, key).length;
+      b.sub.textContent = key === 'learned' ? `${n} words using only Stage 1 letters` : `${n} words · some new letters`;
+    });
     allChip.classList.toggle('on', topics.size === 0);
     topicChips.forEach((c, i) => c.classList.toggle('on', topics.has(TOPICS[i][0])));
     wrongBtn.classList.toggle('on', wrongOnly);
   };
   sync();
+  const practice = (st, items) => {
+    close();
+    startStage(st, shuffle(items).slice(0, ROUND_SIZE));
+  };
+  const mk = mistakesSection(practice, wrongBtn);
   const close = modal(h('div', { class: 'range-modal' },
     h('h2', {}, 'What do you want to practice?'),
+    mk,
     h('div', { class: 'opt-label' }, 'Letters (Stage 1)'),
     h('div', { class: 'opt-cards' }, levelBtns),
     h('div', { class: 'opt-label' }, 'Blocks (Stage 1) — 받침 = final consonant at the bottom'),
     h('div', { class: 'opt-cards three' }, blockBtns),
+    h('div', { class: 'opt-label' }, 'Words (Stage 2 & 3)'),
+    h('div', { class: 'opt-cards' }, wordBtns),
     h('div', { class: 'opt-label' }, 'Topics (Stage 2 & 3)'),
     h('div', { class: 'chip-row' }, allChip, topicChips),
-    h('div', { class: 'chip-row' }, wrongBtn),
     h('button', {
       class: 'btn primary big', type: 'button', onclick: () => {
         P.setSetting('letterLevel', level);
         P.setSetting('blocks', blocks);
         P.setSetting('topics', [...topics]);
+        P.setSetting('wordLetters', wordLetters);
         P.setSetting('wrongOnly', wrongOnly);
         close();
         renderHome();

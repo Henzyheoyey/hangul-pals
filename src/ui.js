@@ -1,6 +1,8 @@
 // shared UI pieces
 import { h } from './util.js';
 import { speak } from './speech.js';
+import { splitSyllable, newLetters } from './data.js';
+import * as P from './progress.js';
 
 export function speakBtn(text, { label = 'Listen', lang = 'ko-KR' } = {}) {
   return h('button', {
@@ -10,13 +12,37 @@ export function speakBtn(text, { label = 'Listen', lang = 'ko-KR' } = {}) {
 }
 
 // word card: emoji · 한글 · romanization · English
-export function wordCard(w, { extra, example } = {}) {
+// 나무 → [나 ㄴ+ㅏ na] [무 ㅁ+ㅜ mu] — the same blocks you build in Stage 1
+export function blockBreakdown(ko, known = P.settings().letterLevel) {
+  const fresh = new Set(newLetters(ko, known).map((x) => x.j));
+  return h('div', { class: 'wc-blocks' }, [...ko].map((ch) => {
+    const s = splitSyllable(ch);
+    if (!s) return null;
+    const jamo = [['c', s.c], ['v', s.v], ['f', s.f]].filter(([, p]) => p)
+      .map(([k, p]) => h('b', { class: `${k}${fresh.has(p.j) ? ' new' : ''}` }, p.j));
+    const parts = jamo.flatMap((el, i) => (i ? ['+', el] : [el]));
+    return h('button', { class: 'wb', type: 'button', onclick: () => speak(ch, { force: true }) },
+      h('span', { class: 'wb-ch ko' }, ch), h('span', { class: 'wb-jamo ko' }, parts), h('small', {}, s.rom));
+  }));
+}
+
+export function newLettersNote(ko, known = P.settings().letterLevel) {
+  const list = newLetters(ko, known);
+  if (!list.length) return null;
+  return h('div', { class: 'wc-new' },
+    h('div', { class: 'wc-new-title' }, '✨ New letter' + (list.length > 1 ? 's' : '')),
+    list.map((x) => h('div', {}, h('b', { class: 'ko' }, x.j), ' ', x.tip)));
+}
+
+export function wordCard(w, { extra, example, blocks = true } = {}) {
   return h('div', { class: 'word-card' },
     h('div', { class: 'wc-emoji' }, w.emoji),
     h('div', { class: 'wc-main' },
       h('div', { class: 'wc-top' }, h('span', { class: 'wc-ko' }, w.ko), speakBtn(w.ko), extra || null),
       h('div', { class: 'wc-rom' }, `[${w.rom}]`),
       h('div', { class: 'wc-en' }, w.en),
+      blocks && blockBreakdown(w.ko),
+      blocks && newLettersNote(w.ko),
       example && h('div', { class: 'wc-ex' },
         h('div', { class: 'wc-ex-row' }, h('span', { class: 'ko' }, example.ko), speakBtn(example.ko)),
         h('div', { class: 'wc-ex-en' }, example.en)),

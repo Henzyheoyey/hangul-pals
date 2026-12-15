@@ -123,8 +123,68 @@ export const TOPICS = [
   ['body', '✋ Body'], ['people', '🧑 People'], ['nature', '☀️ Nature'],
 ];
 
+// ---------- reading any syllable (for the block breakdown under each word) ----------
+const INI = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const INI_ROM = ['g', 'kk', 'n', 'd', 'tt', 'r', 'm', 'b', 'pp', 's', 'ss', '', 'j', 'jj', 'ch', 'k', 't', 'p', 'h'];
+const MED = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
+const MED_ROM = ['a', 'ae', 'ya', 'yae', 'eo', 'e', 'yeo', 'ye', 'o', 'wa', 'wae', 'oe', 'yo', 'u', 'wo', 'we', 'wi', 'yu', 'eu', 'ui', 'i'];
+const FIN = ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+const FIN_ROM = ['', 'k', 'k', 'k', 'n', 'n', 'n', 't', 'l', 'k', 'm', 'l', 'l', 'l', 'p', 'l', 'm', 'p', 'p', 't', 't', 'ng', 't', 't', 'k', 't', 'p', 't'];
+
+// letters Stage 1 teaches at each letter level (level 3 = not taught in Stage 1 yet)
+const taughtIni = (i) => CONSONANTS.find((c) => c.idx === i)?.level ?? 3;
+const taughtMed = (i) => VOWELS.find((v) => v.idx === i)?.level ?? 3;
+const taughtFin = (i) => (i === 0 || FINALS.some((f) => f.fidx === i) ? 1 : 3);
+
+// short tips for letters that Stage 1 doesn't teach
+const NEW_TIPS = {
+  'ㄲ': 'double ㄱ — a tense, stronger “kk”', 'ㄸ': 'double ㄷ — a tense “tt”', 'ㅃ': 'double ㅂ — a tense “pp”',
+  'ㅆ': 'double ㅅ — a tense “ss”', 'ㅉ': 'double ㅈ — a tense “jj”',
+  'ㅐ': 'ㅏ + ㅣ squeezed together — sounds like “e” in bed', 'ㅔ': 'ㅓ + ㅣ — also sounds like “e” in bed',
+  'ㅒ': 'ㅑ + ㅣ — “ye”', 'ㅖ': 'ㅕ + ㅣ — “ye”',
+  'ㅘ': 'ㅗ + ㅏ → “wa”', 'ㅙ': 'ㅗ + ㅐ → “wae”', 'ㅚ': 'ㅗ + ㅣ → sounds like “we”', 'ㅝ': 'ㅜ + ㅓ → “wo”',
+  'ㅞ': 'ㅜ + ㅔ → “we”', 'ㅟ': 'ㅜ + ㅣ → “wi”', 'ㅢ': 'ㅡ + ㅣ → “ui”',
+};
+const finTip = (j) => `${j} at the bottom is cut short — it sounds like “${FIN_ROM[FIN.indexOf(j)]}”`;
+
+export function splitSyllable(ch) {
+  const k = ch.charCodeAt(0) - 0xAC00;
+  if (k < 0 || k > 11171) return null;
+  const ci = Math.floor(k / 588), vi = Math.floor((k % 588) / 28), fi = k % 28;
+  return {
+    ch,
+    c: { j: INI[ci], rom: INI_ROM[ci], level: taughtIni(ci) },
+    v: { j: MED[vi], rom: MED_ROM[vi], level: taughtMed(vi) },
+    f: fi ? { j: FIN[fi], rom: FIN_ROM[fi], level: taughtFin(fi) } : null,
+    rom: INI_ROM[ci] + MED_ROM[vi] + FIN_ROM[fi],
+  };
+}
+
+// 1 = readable with Stage 1 basic letters, 2 = needs Stage 1 "all letters", 3 = has letters Stage 1 doesn't teach
+export function readLevel(ko) {
+  let m = 1;
+  for (const ch of ko) {
+    const s = splitSyllable(ch);
+    m = Math.max(m, s.c.level, s.v.level, s.f ? s.f.level : 1);
+  }
+  return m;
+}
+
+// letters in a word that are new for someone who learned Stage 1 up to `known`
+export function newLetters(ko, known = 2) {
+  const out = [];
+  for (const ch of ko) {
+    const s = splitSyllable(ch);
+    for (const [part, where] of [[s.c, 'start'], [s.v, 'vowel'], [s.f, 'bottom']]) {
+      if (!part || part.level <= known || out.some((o) => o.j === part.j && o.where === where)) continue;
+      out.push({ j: part.j, where, tip: part.level === 2 ? `“${part.rom}” — practice it in Stage 1 with “All letters”` : where === 'bottom' ? finTip(part.j) : NEW_TIPS[part.j] || `“${part.rom}”` });
+    }
+  }
+  return out;
+}
+
 export const words = WORDS.map(([ko, rom, en, emoji, topic, art]) => ({
-  id: `w-${ko}-${en}`, ko, rom, en, emoji, topic, art,
+  id: `w-${ko}-${en}`, ko, rom, en, emoji, topic, art, level: readLevel(ko),
 }));
 
 // ---------- grammar helpers ----------

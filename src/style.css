@@ -478,3 +478,31 @@ button.person:hover .board { transform: translateY(-2px); }
 .stage-body.cvc .zone-result { font-size: 48px; }
 .stage-body.cvc .prompt-card { padding: 8px 14px 10px; }
 .stage-body.cvc .prompt-big { font-size: 36px; }
+
+/* word card · block breakdown (links Stage 2/3 back to Stage 1) */
+.wc-blocks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.wb { display: flex; flex-direction: column; align-items: center; min-width: 48px; padding: 4px 6px 3px; border-radius: 10px; background: var(--chip); line-height: 1.15; }
+.wb:active { transform: scale(.95); }
+.wb-ch { font-size: 22px; }
+.wb-jamo { font-size: 14px; color: var(--ink3); white-space: nowrap; }
+.wb-jamo b { font-weight: 400; }
+.wb-jamo b.c { color: var(--verb); } .wb-jamo b.v { color: var(--part); } .wb-jamo b.f { color: #0B6F6B; }
+.wb-jamo b.new { color: #fff; background: var(--gold); border-radius: 4px; padding: 0 2px; }
+.wb small { font-family: var(--en); font-size: 11px; color: var(--ink2); }
+.wc-new { margin-top: 6px; background: var(--gold-soft); border-radius: 10px; padding: 6px 10px; font-size: 13px; line-height: 1.5; }
+.wc-new-title { font-weight: 800; color: #9A6400; }
+.wc-new .ko { font-size: 16px; color: #9A6400; }
+
+/* range modal · my mistakes */
+.mistakes { background: var(--bad-soft); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.mk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.mk-head h3 { font-size: 15px; margin: 0; }
+.mk-head .chip { font-size: 12px; padding: 4px 10px; }
+.mk-group { display: flex; flex-direction: column; gap: 5px; }
+.mk-title { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--ink2); }
+.mk-go { font-size: 12px; font-weight: 800; color: #fff; background: var(--bad); border-radius: 999px; padding: 4px 10px; }
+.mk-chips { display: flex; flex-wrap: wrap; gap: 5px; max-height: 120px; overflow-y: auto; }
+.mk-chip { display: inline-flex; align-items: baseline; gap: 4px; background: #fff; border-radius: 9px; padding: 3px 8px; font-size: 14px; }
+.mk-chip b { font-weight: 400; font-size: 18px; }
+.mk-chip small { font-family: var(--en); font-size: 11px; color: var(--ink2); }
+.mk-chip:active { transform: scale(.95); }
