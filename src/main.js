@@ -1,6 +1,7 @@
 import * as P from './progress.js';
 import { h, shuffle, weightedSample } from './util.js';
-import { speak, stopSpeaking } from './speech.js';
+import { speak, stopSpeaking, pickVoices } from './speech.js';
+import { voiceSelect, bestIsNatural } from './voices.js';
 import { person } from './characters.js';
 import { modal, confirmDialog, toast, wordCard } from './ui.js';
 import { sfx } from './sfx.js';
@@ -347,6 +348,16 @@ function openSettings() {
   const close = modal(h('div', { class: 'settings' },
     h('h2', {}, 'Settings'),
     row('tts', 'Play Korean audio', 'Hear each sound, word and sentence'),
+    h('div', { class: 'voice-row' },
+      h('b', {}, '🗣️ Korean voice'),
+      voiceSelect({
+        lang: 'ko-KR', value: s.voiceName, autoLabel: 'Auto (most natural)',
+        onChange: (name) => { P.setSetting('voiceName', name); pickVoices(); speak('안녕하세요! 반가워요.', { force: true }); },
+      }),
+      h('small', {}, bestIsNatural('ko-KR')
+        ? '★ = natural-sounding voice'
+        : 'This device only has basic voices. For a natural one, open the game in Chrome or Edge, or download a Premium Korean voice (Mac: System Settings → Accessibility → Spoken Content → System voice → Manage Voices · iPhone: Settings → Accessibility → Spoken Content → Voices → Korean).'),
+    ),
     row('listenOnly', 'Stage 1: listen only', 'Hide the romanization — build from sound alone'),
     row('showRom', 'Stage 2: show sounds', 'Show romanization under the choices'),
     row('sfx', 'Sound effects', 'Dings for right and wrong'),

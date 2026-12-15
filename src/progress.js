@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS = {
   wrongOnly: false,
   voiceMode: 'mic',
   voiceLimit: 5,
+  voiceName: '',      // Korean voice picked in Settings ('' = most natural one available)
 };
 
 let state = load();

@@ -1,23 +1,15 @@
 // Korean (and English) text-to-speech + speech recognition
 import { settings } from './progress.js';
+import { chooseVoice, onVoicesChanged } from './voices.js';
 
 const hasTTS = typeof window !== 'undefined' && 'speechSynthesis' in window;
-const PREFERRED = {
-  'ko-KR': ['Yuna', 'Google 한국의', 'Microsoft SunHi', 'Sora', 'Minsu'],
-  'en-US': ['Samantha', 'Google US English', 'Microsoft Aria', 'Alex'],
-};
 const voices = {};
-function pickVoices() {
-  if (!hasTTS) return;
-  const all = speechSynthesis.getVoices();
-  for (const lang of Object.keys(PREFERRED)) {
-    const vs = all.filter((v) => v.lang.replace('_', '-').startsWith(lang));
-    voices[lang] = PREFERRED[lang].map((n) => vs.find((v) => v.name.includes(n))).find(Boolean) || vs[0] || null;
-  }
+export function pickVoices() {
+  for (const lang of ['ko-KR', 'en-US']) voices[lang] = chooseVoice(lang, lang === 'ko-KR' ? settings().voiceName : null);
 }
-if (hasTTS) { pickVoices(); speechSynthesis.addEventListener?.('voiceschanged', pickVoices); }
+onVoicesChanged(pickVoices);
 
-export function speak(text, { force = false, rate = 0.85, lang = 'ko-KR' } = {}) {
+export function speak(text, { force = false, rate = 0.9, lang = 'ko-KR' } = {}) {
   return new Promise((resolve) => {
     if (!hasTTS || !text || (!force && !settings().tts)) return resolve();
     speechSynthesis.cancel();
