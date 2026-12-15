@@ -28,9 +28,9 @@ export async function play(ctx) {
     let r = opts.mode === 'mic' ? await askMic(ctx, w, p, opts, ui) : await askSelf(ctx, w, p, opts, ui);
     if (!ctx.alive()) return;
     if (r.error) {
-      toast(errorText(r.error));
+      toast(errorText(r.error), 5500);
       opts.mode = 'self';
-      P.setSetting('voiceMode', 'self');
+      // this round only — not saved, so the next round starts with the mic again
       ui.reset();
       r = await askSelf(ctx, w, p, opts, ui);
       if (!ctx.alive()) return;
@@ -56,7 +56,7 @@ export function grammarBox(issues) {
 }
 
 function errorText(err) {
-  if (err === 'not-allowed' || err === 'service-not-allowed') return "No microphone permission — switched to “Say it in your head”";
+  if (err === 'not-allowed' || err === 'service-not-allowed') return "Microphone blocked — this round is “Say it in your head”. Grammar grading needs the 🎤 mic (Chrome or Safari)";
   if (err === 'audio-capture') return "No microphone found — switched to “Say it in your head”";
   if (err === 'network') return "Couldn't reach the speech service — switched to “Say it in your head”";
   return "Couldn't start speech recognition — switched to “Say it in your head”";
