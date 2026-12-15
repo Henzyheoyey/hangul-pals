@@ -3,7 +3,7 @@ import { h, sleep, shuffle } from './util.js';
 import { speak, stopSpeaking, canRecognize, createRecognizer } from './speech.js';
 import { sfx } from './sfx.js';
 import { burst, toast, speakBtn } from './ui.js';
-import { patternsFor, sentenceMatch } from './data.js';
+import { patternsFor, sentenceMatch, bestKoreanIssues } from './data.js';
 import * as P from './progress.js';
 
 const START_SLACK_MS = 300;
@@ -36,14 +36,23 @@ export async function play(ctx) {
       if (!ctx.alive()) return;
     }
 
-    ctx.answer(w, r.ok, { time: r.time });
+    // right words but a big grammar slip (곰예요) → half a point
+    const partial = r.ok && r.grammar?.length > 0;
+    ctx.answer(w, r.ok, { time: r.time, credit: partial ? 0.5 : undefined, grammar: r.grammar, heard: r.heard });
     if (opts.mode === 'mic') {
       ui.showResult(r);
-      if (r.ok) { sfx.ok(); burst(ui.ring, ['⭐', '✨', '💥'], 7); } else sfx.bad();
+      if (partial) sfx.ok();
+      else if (r.ok) { sfx.ok(); burst(ui.ring, ['⭐', '✨', '💥'], 7); } else sfx.bad();
       await sleep(250);
       await ui.waitNext(auto ? 1600 : null, speak(p.ko(w)));
     }
   }
+}
+
+export function grammarBox(issues) {
+  return h('div', { class: 'grammar-box' },
+    h('div', { class: 'gb-title' }, '✏️ Grammar check'),
+    issues.map((x) => h('div', { class: 'gb-row' }, h('b', { class: 'ko' }, x.label), ' ', h('span', { class: 'ko-mix' }, x.text))));
 }
 
 function errorText(err) {
@@ -166,13 +175,16 @@ function questionUI(ctx, w, p, togglePause, isAuto) {
     showResult(r) {
       cancelAnimationFrame(raf);
       ring.classList.remove('running', 'hurry', 'talking');
-      ring.classList.add(r.ok ? 'good' : 'over');
-      num.textContent = r.ok ? '✓' : '✗';
-      status.textContent = r.ok
+      const half = r.ok && r.grammar?.length > 0;
+      ring.classList.add(half ? 'half' : r.ok ? 'good' : 'over');
+      num.textContent = half ? '△' : r.ok ? '✓' : '✗';
+      status.textContent = half
+        ? 'Almost! Watch the ending (½ point)'
+        : r.ok
         ? `Great! You started in ${r.time.toFixed(1)}s ⚡`
         : r.late ? 'Right words, but you started too late ⏰'
           : r.timeout ? "Time's up! Try to jump in faster ⏰" : 'Not quite — say it like this:';
-      result.replaceChildren(...answer(r.ok ? 'ok' : 'bad'));
+      result.replaceChildren(...(half ? [grammarBox(r.grammar)] : []), ...answer(half ? '' : r.ok ? 'ok' : 'bad'));
     },
     waitNext(autoMs, spoken = Promise.resolve()) {
       return new Promise((resolve) => {
@@ -247,8 +259,8 @@ function askMic(ctx, w, p, opts, ui) {
         maxTimer = setTimeout(() => finish({ ok: false }), MAX_TALK_MS);
       }
     };
-    const pass = () => {
-      if (speechAt <= limitMs + START_SLACK_MS) finish({ ok: true, time: Math.min(speechAt, limitMs) / 1000 });
+    const pass = (grammar) => {
+      if (speechAt <= limitMs + START_SLACK_MS) finish({ ok: true, time: Math.min(speechAt, limitMs) / 1000, grammar });
       else finish({ ok: false, late: true });
     };
 
@@ -262,7 +274,10 @@ function askMic(ctx, w, p, opts, ui) {
         clearTimeout(silenceTimer);
         heardText = `${finals} ${alts[0] || ''}`.trim();
         ui.setHeard(heardText);
-        if (sentenceMatch(alts, w, p) || sentenceMatch([heardText], w, p)) { pass(); return; }
+        if (sentenceMatch(alts, w, p) || sentenceMatch([heardText], w, p)) {
+          pass(bestKoreanIssues([heardText, ...alts.map((a) => `${finals} ${a}`.trim()), ...alts], w, p));
+          return;
+        }
         if (isFinal) {
           finals = heardText;
           silenceTimer = setTimeout(() => finish({ ok: false }), SILENCE_MS);

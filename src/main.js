@@ -174,7 +174,9 @@ function startStage(st, roundOverride) {
     answer(item, ok, extra = {}) {
       P.record(item.id, st.n, ok);
       res.items.push({ item, ok, ...extra });
-      if (ok) { res.score++; res.combo++; res.maxCombo = Math.max(res.maxCombo, res.combo); } else res.combo = 0;
+      const credit = extra.credit ?? (ok ? 1 : 0);
+      res.score += credit;
+      if (credit === 1) { res.combo++; res.maxCombo = Math.max(res.maxCombo, res.combo); } else res.combo = 0;
       scoreEl.textContent = String(res.score);
       comboEl.textContent = res.combo >= 2 ? `🔥${res.combo}` : '';
       comboEl.classList.remove('pop');
@@ -201,8 +203,9 @@ function renderResult(st, res, round) {
   const n = round.length;
   const ratio = n ? res.score / n : 0;
   const stars = ratio >= 0.9 ? 3 : ratio >= 0.7 ? 2 : ratio >= 0.4 ? 1 : 0;
-  const msg = ['Keep going — try again!', 'Getting there!', 'Nice work! 👍', 'Perfect! 🎉'][stars];
+  const msg = stars === 3 && res.score < n ? 'Excellent! 👏' : ['Keep going — try again!', 'Getting there!', 'Nice work! 👍', 'Perfect! 🎉'][stars];
   const missed = res.items.filter((x) => !x.ok).map((x) => x.item);
+  const fixes = res.items.filter((x) => x.ok && x.grammar?.length);
   const times = res.items.filter((x) => x.ok && x.time != null).map((x) => x.time);
   const avg = times.length ? times.reduce((a, b) => a + b, 0) / times.length : null;
   if (stars >= 2) sfx.fanfare();
@@ -224,9 +227,13 @@ function renderResult(st, res, round) {
       next && ratio >= 0.7 && h('button', { class: 'btn next big', type: 'button', onclick: () => startStage(next) }, `${next.icon} Try Stage ${next.n}: ${next.title} →`),
       h('button', { class: 'btn ghost big', type: 'button', onclick: renderHome }, 'Home'),
     ),
+    fixes.length > 0 && h('section', { class: 'missed' }, h('h3', {}, `✏️ Watch the ending (${fixes.length}, ½ point)`),
+      fixes.map((x) => h('div', { class: 'fix-card' },
+        h('div', { class: 'fix-said ko' }, '🗣️ “', x.heard, '”'),
+        stage3.grammarBox(x.grammar)))),
     missed.length
       ? h('section', { class: 'missed' }, h('h3', {}, `Review (${missed.length})`), missed.map((x) => reviewCard(st, x)))
-      : h('p', { class: 'all-clear' }, 'No mistakes at all! 👏'),
+      : !fixes.length && h('p', { class: 'all-clear' }, 'No mistakes at all! 👏'),
   ));
   window.scrollTo(0, 0);
 }

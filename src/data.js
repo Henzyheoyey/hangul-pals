@@ -240,6 +240,40 @@ export const PATTERNS = [
 
 export const patternsFor = (w) => PATTERNS.filter((p) => p.topics.includes(w.topic));
 
+// Big grammar slips: the ending/particle that depends on the final consonant (받침).
+// 곰예요 → 곰이에요 · 사과이에요 → 사과예요 · 곰가 → 곰이 · 사과은 → 사과는
+export function koreanIssues(raw, w, p) {
+  const t = raw.replace(/[^가-힣]/g, '');
+  const n = w.ko, b = hasBatchim(n);
+  const out = [];
+  const why = b ? `${n} ends in a consonant (받침)` : `${n} ends in a vowel`;
+  if (['this', 'iam', 'here'].includes(p.key)) {
+    if (b && (t.includes(n + '예요') || (t.includes(n + '에요') && !t.includes(n + '이에요'))))
+      out.push({ label: '이에요', text: `${why} → ${n}이에요` });
+    if (!b && t.includes(n + '이에요')) out.push({ label: '예요', text: `${why} → ${n}예요` });
+  }
+  if (p.key === 'have') {
+    if (b && t.includes(n + '가')) out.push({ label: '이 / 가', text: `${why} → ${n}이 있어요` });
+    if (!b && t.includes(n + '이있')) out.push({ label: '이 / 가', text: `${why} → ${n}가 있어요` });
+  }
+  if (p.key === 'where') {
+    if (b && t.includes(n + '는')) out.push({ label: '은 / 는', text: `${why} → ${n}은 어디 있어요?` });
+    if (!b && t.includes(n + '은')) out.push({ label: '은 / 는', text: `${why} → ${n}는 어디 있어요?` });
+  }
+  return out;
+}
+
+// the cleanest reading among the recognizer's guesses (so a mishearing doesn't cost points)
+export function bestKoreanIssues(transcripts, w, p) {
+  let best = null;
+  for (const t of transcripts.filter((x) => x && sentenceMatch([x], w, p))) {
+    const r = koreanIssues(t, w, p);
+    if (!best || r.length < best.length) best = r;
+    if (!r.length) break;
+  }
+  return best || [];
+}
+
 // spoken Korean contains the word + the sentence ending?
 export function sentenceMatch(transcripts, w, p) {
   for (const raw of transcripts) {
