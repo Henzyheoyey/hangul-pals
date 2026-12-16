@@ -4,7 +4,8 @@ import { speak, stopSpeaking, pickVoices } from './speech.js';
 import { voiceSelect, bestIsNatural } from './voices.js';
 import { person } from './characters.js';
 import { modal, confirmDialog, toast, wordCard } from './ui.js';
-import { sfx } from './sfx.js';
+import { sfx, setStreak } from './sfx.js';
+import * as F from './fun.js';
 import { syllables, words, TOPICS, CONSONANTS, VOWELS, FINALS, compose } from './data.js';
 import * as stage1 from './stage1.js';
 import * as stage2 from './stage2.js';
@@ -132,10 +133,11 @@ function startStage(st, roundOverride) {
 
   let alive = true;
   const cleanups = [];
-  const res = { items: [], score: 0, combo: 0, maxCombo: 0 };
+  const res = { items: [], total: 0, combo: 0, maxCombo: 0 };
   const fill = h('div', { class: 'prog-fill' });
   const count = h('span', { class: 'prog-count' }, `1 / ${round.length}`);
-  const scoreEl = h('b', {}, '0');
+  const pill = F.scorePill('Round score');
+  setStreak(0);
   const comboEl = h('span', { class: 'combo' });
   const body = h('main', { class: 'stage-body' });
   const quit = () => {
@@ -156,9 +158,8 @@ function startStage(st, roundOverride) {
       h('div', { class: 'prog' },
         h('div', { class: 'prog-meta' }, h('span', {}, `${st.icon} Stage ${st.n} · ${st.title}`), count),
         h('div', { class: 'prog-track' }, fill)),
-      h('div', { class: 'scorebox' }, comboEl, h('span', { class: 'star' }, '⭐'), scoreEl),
+      h('div', { class: 'scorebox' }, comboEl, pill.el),
     ),
-    h('p', { class: 'stage-goal' }, '🎯 ', st.why),
     body,
   ));
   window.scrollTo(0, 0);
@@ -173,15 +174,18 @@ function startStage(st, roundOverride) {
     },
     answer(item, ok, extra = {}) {
       P.record(item.id, st.n, ok);
-      res.items.push({ item, ok, ...extra });
-      const credit = extra.credit ?? (ok ? 1 : 0);
-      res.score += credit;
-      if (credit === 1) { res.combo++; res.maxCombo = Math.max(res.maxCombo, res.combo); } else res.combo = 0;
-      scoreEl.textContent = String(res.score);
+      const score = extra.score || F.make([F.part('Correct', ok ? 100 : 0, 100)]);
+      res.items.push({ item, ok, ...extra, score });
+      res.total += score.pts;
+      pill.set(Math.round(res.total / res.items.length));
+      F.floatPoints(extra.anchor, pill.el, score.pts);
+      if (score.pts >= 80) { res.combo++; res.maxCombo = Math.max(res.maxCombo, res.combo); } else res.combo = 0;
+      setStreak(res.combo);
       comboEl.textContent = res.combo >= 2 ? `🔥${res.combo}` : '';
       comboEl.classList.remove('pop');
       void comboEl.offsetWidth;
       if (res.combo >= 2) comboEl.classList.add('pop');
+      if ([3, 5, 10, 15, 20].includes(res.combo)) setTimeout(() => { F.streakBanner(`${res.combo} in a row! 🔥`); sfx.streak(); }, 350);
       fill.style.width = `${(res.items.length / round.length) * 100}%`;
     },
   };
@@ -200,34 +204,49 @@ function reviewCard(st, x) {
 }
 
 function renderResult(st, res, round) {
-  const n = round.length;
-  const ratio = n ? res.score / n : 0;
-  const stars = ratio >= 0.9 ? 3 : ratio >= 0.7 ? 2 : ratio >= 0.4 ? 1 : 0;
-  const msg = stars === 3 && res.score < n ? 'Excellent! 👏' : ['Keep going — try again!', 'Getting there!', 'Nice work! 👍', 'Perfect! 🎉'][stars];
+  const n = res.items.length || 1;
+  const pct = Math.round(res.total / n);
+  const stars = pct >= 90 ? 3 : pct >= 70 ? 2 : pct >= 40 ? 1 : 0;
+  const msg = ['Perfect!', 'Excellent!', 'Nice work!', 'Getting there', 'Keep going — try again'][pct >= 98 ? 0 : pct >= 85 ? 1 : pct >= 70 ? 2 : pct >= 40 ? 3 : 4];
+  const best = P.settings().best || {};
+  const prevBest = best[st.n];
+  const newBest = prevBest != null && pct > prevBest;
+  if (prevBest == null || pct > prevBest) P.setSetting('best', { ...best, [st.n]: pct });
+  const perfectN = res.items.filter((x) => x.score.pts >= 100).length;
+  const detailed = res.items.some((x) => x.score.parts.length > 1);
   const missed = res.items.filter((x) => !x.ok).map((x) => x.item);
-  const fixes = res.items.filter((x) => x.ok && x.grammar?.length);
+  const fixes = res.items.filter((x) => x.heard && x.grammar?.length);
   const times = res.items.filter((x) => x.ok && x.time != null).map((x) => x.time);
   const avg = times.length ? times.reduce((a, b) => a + b, 0) / times.length : null;
-  if (stars >= 2) sfx.fanfare();
+  if (stars >= 2) setTimeout(() => sfx.fanfare(), 500);
+  if (pct >= 80) setTimeout(() => F.confetti(pct >= 95 ? 110 : 70), 700);
   const next = STAGES[st.n];
 
   app.replaceChildren(h('div', { class: 'screen result' },
     h('section', { class: `result-card s${st.n}` },
       h('div', { class: 'result-stage' }, `${st.icon} Stage ${st.n} · ${st.title}`),
-      h('div', { class: 'stars' }, [0, 1, 2].map((i) => h('span', { class: i < stars ? 'on' : '' }, '★'))),
-      h('div', { class: 'result-score' }, h('b', {}, String(res.score)), ` / ${n}`),
+      F.resultDial(pct),
+      h('div', { class: 'stars' }, [0, 1, 2].map((i) => h('span', { class: i < stars ? 'on' : '', style: `animation-delay:${900 + i * 180}ms` }, '★'))),
       h('p', { class: 'result-msg' }, msg),
+      newBest && h('div', { class: 'best-badge' }, '🏆 ', `New best! (was ${prevBest}%)`),
       h('div', { class: 'result-meta' },
-        res.maxCombo >= 2 && h('span', {}, `Best combo 🔥${res.maxCombo}`),
-        avg != null && h('span', {}, `Avg. start ${avg.toFixed(1)}s ⚡`)),
+        perfectN > 0 && h('span', {}, `${perfectN}× 100`),
+        res.maxCombo >= 2 && h('span', {}, `Best streak 🔥${res.maxCombo}`),
+        avg != null && h('span', {}, `Avg. start ${avg.toFixed(1)}s`),
+        !newBest && prevBest != null && h('span', {}, `Your best ${prevBest}%`)),
     ),
     h('div', { class: 'result-actions' },
       missed.length > 0 && h('button', { class: 'btn primary big', type: 'button', onclick: () => startStage(st, shuffle(missed)) }, `Retry my ${missed.length} mistake${missed.length > 1 ? 's' : ''}`),
       h('button', { class: `btn ${missed.length ? 'ghost' : 'primary'} big`, type: 'button', onclick: () => startStage(st) }, 'Play again'),
-      next && ratio >= 0.7 && h('button', { class: 'btn next big', type: 'button', onclick: () => startStage(next) }, `${next.icon} Try Stage ${next.n}: ${next.title} →`),
+      next && pct >= 70 && h('button', { class: 'btn next big', type: 'button', onclick: () => startStage(next) }, `${next.icon} Try Stage ${next.n}: ${next.title} →`),
       h('button', { class: 'btn ghost big', type: 'button', onclick: renderHome }, 'Home'),
     ),
-    fixes.length > 0 && h('section', { class: 'missed' }, h('h3', {}, `✏️ Watch the ending (${fixes.length}, ½ point)`),
+    detailed && h('section', { class: 'qscores' }, h('h3', {}, 'Score per question'),
+      res.items.map((x) => h('div', { class: `qs-row ${F.ringClass(x.score.pts)}` },
+        h('span', { class: 'qs-label ko' }, (x.item.ko || x.item.ch)),
+        h('span', { class: 'qs-bar' }, h('i', { style: `width:${x.score.pts}%` })),
+        h('b', { class: 'qs-num' }, x.score.pts)))),
+    fixes.length > 0 && h('section', { class: 'missed' }, h('h3', {}, `✏️ Watch the ending (${fixes.length})`),
       fixes.map((x) => h('div', { class: 'fix-card' },
         h('div', { class: 'fix-said ko' }, '🗣️ “', x.heard, '”'),
         stage3.grammarBox(x.grammar)))),

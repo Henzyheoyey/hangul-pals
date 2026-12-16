@@ -2,8 +2,9 @@
 import { h, sleep, shuffle } from './util.js';
 import { speak, stopSpeaking, canRecognize, createRecognizer } from './speech.js';
 import { sfx } from './sfx.js';
+import * as F from './fun.js';
 import { burst, toast, speakBtn } from './ui.js';
-import { patternsFor, sentenceMatch, bestKoreanIssues } from './data.js';
+import { patternsFor, sentenceMatch, bestKoreanIssues, koreanIssues } from './data.js';
 import * as P from './progress.js';
 
 const START_SLACK_MS = 300;
@@ -36,17 +37,40 @@ export async function play(ctx) {
       if (!ctx.alive()) return;
     }
 
-    // right words but a big grammar slip (곰예요) → half a point
-    const partial = r.ok && r.grammar?.length > 0;
-    ctx.answer(w, r.ok, { time: r.time, credit: partial ? 0.5 : undefined, grammar: r.grammar, heard: r.heard });
+    const score = scoreOf(w, p, opts, r);
+    if (opts.mode === 'mic' && !r.grammar && r.heard && strip(r.heard).includes(w.ko)) r.grammar = koreanIssues(r.heard, w, p);
+    ctx.answer(w, r.ok, { time: r.time, score, grammar: r.grammar, heard: r.heard, anchor: opts.mode === 'mic' ? ui.ring : null });
     if (opts.mode === 'mic') {
-      ui.showResult(r);
-      if (partial) sfx.ok();
-      else if (r.ok) { sfx.ok(); burst(ui.ring, ['⭐', '✨', '💥'], 7); } else sfx.bad();
+      ui.showResult(r, score);
+      const t = F.tierOf(score.pts);
+      if (t === 'perfect') { sfx.perfect(); burst(ui.ring, ['⭐', '✨', '💥'], 10); }
+      else if (t === 'great') { sfx.ok(); burst(ui.ring, ['✨', '⭐'], 6); }
+      else if (t === 'good') sfx.ok();
+      else if (t === 'almost') sfx.soft();
+      else sfx.bad();
       await sleep(250);
       await ui.waitNext(auto ? 1600 : null, speak(p.ko(w)));
     }
   }
+}
+
+// ---------- score (each question is worth 100) ----------
+// Word 35 + Sentence pattern 25 + Ending/particle 25 + Speed 15. Starting late halves the word points.
+const strip = (s) => s.replace(/[^가-힣0-9a-z]/gi, '');
+function scoreOf(w, p, opts, r) {
+  if (opts.mode !== 'mic') return F.make([F.part('Self-check', r.ok ? 100 : 0, 100)]);
+  const t = strip(r.heard || '');
+  const wordHit = r.ok || t.includes(w.ko);
+  const patHit = r.ok || p.ends.some((e) => t.includes(e));
+  const issues = r.grammar || (wordHit ? koreanIssues(r.heard || '', w, p) : null);
+  const n = issues?.length || 0;
+  const late = r.late ? 0.5 : 1;
+  return F.make([
+    F.part('Word', wordHit ? 35 * late : 0, 35, wordHit ? w.ko : 'not heard'),
+    F.part('Sentence', patHit ? 25 : 0, 25, patHit ? '' : 'pattern missing'),
+    F.part('Ending', wordHit && patHit ? 25 * F.grammarFactor(issues || []) : 0, 25, wordHit && patHit ? (n ? `${n} slip${n > 1 ? 's' : ''}` : 'clean') : ''),
+    F.part('Speed', r.ok ? F.speedPts(r.time, opts.limit, 15) : 0, 15, r.ok && r.time != null ? `${r.time.toFixed(1)}s` : r.late ? 'late' : ''),
+  ]);
 }
 
 export function grammarBox(issues) {
@@ -88,7 +112,7 @@ function intro(ctx) {
       h('p', { class: 'intro-why' }, '🎯 ', ctx.why),
       h('p', {}, 'You’ll see a picture and an English sentence.', h('br'), 'Say it in Korean — e.g. ', h('b', {}, 'This is an apple'), ' → ', h('b', { class: 'ko' }, '이것은 사과예요')),
       h('div', { class: 'grammar-box rules' },
-        h('div', { class: 'gb-title' }, '✏️ Grammar check (🎤 mic) — a wrong ending gets ½ point'),
+        h('div', { class: 'gb-title' }, '100 points = Word 35 · Sentence 25 · Ending 25 · Speed 15'),
         [['이에요 / 예요', '곰이에요 · 사과예요'], ['이 / 가', '곰이 있어요 · 사과가 있어요'], ['은 / 는', '우산은 · 버스는']]
           .map(([k, v]) => h('div', { class: 'gb-row' }, h('b', { class: 'ko' }, k), ' ', h('span', { class: 'ko' }, v))),
         h('div', { class: 'gb-note' }, 'Word ends in a consonant (받침) → 이에요 · 이 · 은. Ends in a vowel → 예요 · 가 · 는.')),
@@ -177,19 +201,18 @@ function questionUI(ctx, w, p, togglePause, isAuto) {
       result.replaceChildren();
       controls.replaceChildren();
     },
-    showResult(r) {
+    showResult(r, score) {
       cancelAnimationFrame(raf);
       ring.classList.remove('running', 'hurry', 'talking');
-      const half = r.ok && r.grammar?.length > 0;
-      ring.classList.add(half ? 'half' : r.ok ? 'good' : 'over');
-      num.textContent = half ? '△' : r.ok ? '✓' : '✗';
-      status.textContent = half
-        ? 'Almost! Watch the ending (½ point)'
-        : r.ok
-        ? `Great! You started in ${r.time.toFixed(1)}s ⚡`
-        : r.late ? 'Right words, but you started too late ⏰'
-          : r.timeout ? "Time's up! Try to jump in faster ⏰" : 'Not quite — say it like this:';
-      result.replaceChildren(...(half ? [grammarBox(r.grammar)] : []), ...answer(half ? '' : r.ok ? 'ok' : 'bad'));
+      ring.classList.add(F.ringClass(score.pts));
+      F.countUp(num, 0, score.pts, 550);
+      const t = F.tierOf(score.pts);
+      const sec = r.time != null ? ` · ${r.time.toFixed(1)}s` : '';
+      status.textContent = r.ok
+        ? { perfect: `Perfect!${sec}`, great: `Great!${sec}`, good: `Good — polish the ending${sec}`, almost: `Close — check the ending${sec}`, miss: 'OK' }[t]
+        : r.late ? 'Right words, but you started late'
+          : r.timeout ? "Time's up! Jump in faster" : 'Not quite — say it like this:';
+      result.replaceChildren(...(score.pts > 0 ? [F.partsBox(score)] : []), ...(r.grammar?.length ? [grammarBox(r.grammar)] : []), ...answer(r.ok ? 'ok' : 'bad'));
     },
     waitNext(autoMs, spoken = Promise.resolve()) {
       return new Promise((resolve) => {
@@ -240,7 +263,7 @@ function askMic(ctx, w, p, opts, ui) {
       [deadlineTimer, readyTimer, quietTimer, silenceTimer, maxTimer].forEach(clearTimeout);
       ui.stopRing();
       try { rec.abort(); } catch { /* */ }
-      resolve({ ...r, heard: heardText });
+      resolve({ ...r, heard: heardText, started: speechAt != null ? speechAt / 1000 : null });
     };
     ctx.onCleanup(() => { done = true; try { rec?.abort(); } catch { /* */ } });
 
@@ -266,7 +289,7 @@ function askMic(ctx, w, p, opts, ui) {
     };
     const pass = (grammar) => {
       if (speechAt <= limitMs + START_SLACK_MS) finish({ ok: true, time: Math.min(speechAt, limitMs) / 1000, grammar });
-      else finish({ ok: false, late: true });
+      else finish({ ok: false, late: true, grammar });
     };
 
     rec = createRecognizer({
